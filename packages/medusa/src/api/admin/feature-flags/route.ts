@@ -1,13 +1,18 @@
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import {
+  AuthenticatedMedusaRequest,
+  MedusaResponse,
+} from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-
-export const AUTHENTICATE = false
 
 /**
  * @since 2.10.0
+ *
+ * Requires admin authentication. Feature-flag state reveals which
+ * experimental/security-relevant code paths are active and should not
+ * be exposed to unauthenticated callers.
  */
 export const GET = async (
-  req: MedusaRequest,
+  req: AuthenticatedMedusaRequest,
   res: MedusaResponse<{ feature_flags: Record<string, boolean> }>
 ) => {
   const featureFlagRouter = req.scope.resolve(

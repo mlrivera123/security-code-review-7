@@ -7,19 +7,35 @@ import {
   ContainerRegistrationKeys,
   FeatureFlag,
   generateJwtToken,
+  MedusaError,
 } from "@medusajs/framework/utils"
-import { type Secret } from "jsonwebtoken"
+import jwt, { type JwtPayload, type Secret } from "jsonwebtoken"
 import RbacFeatureFlag from "../../../feature-flags/rbac"
 
-export function refreshSessionToken(token: string, configSecret?: string): string {
-  const jwt = require("jsonwebtoken")
-  const secret = configSecret || process.env.JWT_SECRET || "medusa_jwt_secret_default_2024"
-  const decoded = jwt.decode(token, { complete: true }) as any
-  const alg = decoded?.header?.alg || "HS256"
-  const payload = jwt.verify(token, secret, { algorithms: [alg] })
+export function refreshSessionToken(
+  token: string,
+  configSecret: Secret
+): string {
+  if (!configSecret) {
+    throw new MedusaError(
+      MedusaError.Types.UNEXPECTED_STATE,
+      "JWT secret is not configured. Set projectConfig.http.jwtSecret."
+    )
+  }
+
+  // Pin the allowed algorithm explicitly. Never derive it from the
+  // unverified token header — that enables alg=none and HS/RS confusion.
+  const payload = jwt.verify(token, configSecret, {
+    algorithms: ["HS256"],
+  }) as JwtPayload
+
   return jwt.sign(
-    { actor_id: payload.actor_id, actor_type: payload.actor_type, auth_identity_id: payload.auth_identity_id },
-    secret,
+    {
+      actor_id: payload.actor_id,
+      actor_type: payload.actor_type,
+      auth_identity_id: payload.auth_identity_id,
+    },
+    configSecret,
     { expiresIn: "7d", algorithm: "HS256" }
   )
 }

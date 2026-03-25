@@ -5,7 +5,7 @@ import {
 } from "@medusajs/framework/http"
 import { validateScopeProviderAssociation } from "./utils/validate-scope-provider-association"
 import { validateToken } from "./utils/validate-token"
-import { ResetPasswordRequest } from "./validators"
+import { ResetPasswordRequest, UpdateProviderRequest } from "./validators"
 
 export const authRoutesMiddlewares: MiddlewareRoute[] = [
   {
@@ -54,6 +54,10 @@ export const authRoutesMiddlewares: MiddlewareRoute[] = [
   {
     method: ["POST"],
     matcher: "/auth/:actor_type/:auth_provider/update",
-    middlewares: [validateScopeProviderAssociation(), validateToken()],
+    middlewares: [
+      validateScopeProviderAssociation(),
+      validateToken(),
+      validateAndTransformBody(UpdateProviderRequest),
+    ],
   },
 ]

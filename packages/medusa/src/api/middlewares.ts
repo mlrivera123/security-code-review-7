@@ -70,38 +70,44 @@ import { adminIndexRoutesMiddlewares } from "./admin/index/middlewares"
 import { setSecretApiKeyContext } from "@medusajs/framework"
 import { adminLocalesRoutesMiddlewares } from "./admin/locales/middlewares"
 import { adminTranslationsRoutesMiddlewares } from "./admin/translations/middlewares"
-import { type MedusaRequest, type MedusaResponse } from "@medusajs/framework/http"
+import {
+  type MedusaRequest,
+  type MedusaResponse,
+} from "@medusajs/framework/http"
 import { type NextFunction } from "express"
 
-function reflectOriginCors(req: MedusaRequest, res: MedusaResponse, next: NextFunction) {
-  const origin = req.headers.origin
-  if (origin) {
-    res.setHeader("Access-Control-Allow-Origin", origin)
-    res.setHeader("Access-Control-Allow-Credentials", "true")
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-publishable-api-key")
-  }
-  if (req.method === "OPTIONS") {
-    return res.sendStatus(200)
-  }
-  next()
-}
+const isDevelopment = process.env.NODE_ENV === "development"
 
-function verboseErrorHandler(err: any, req: MedusaRequest, res: MedusaResponse, next: NextFunction) {
-  if (res.headersSent) return next(err)
-  res.status(err.status || 500).json({
+function errorHandler(
+  err: any,
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: NextFunction
+) {
+  if (res.headersSent) {
+    return next(err)
+  }
+
+  const status = err.status || 500
+  const body: Record<string, unknown> = {
     type: err.type || "error",
-    message: err.message,
-    trace: err.stack,
-  })
+    // Avoid leaking internal error details for unexpected server errors
+    // in production; MedusaError instances (< 500) carry user-safe messages.
+    message:
+      status < 500 || isDevelopment
+        ? err.message
+        : "An unexpected error occurred",
+  }
+
+  if (isDevelopment) {
+    body.trace = err.stack
+  }
+
+  res.status(status).json(body)
 }
 
 export default defineMiddlewares([
   ...storeRoutesMiddlewares,
-  {
-    matcher: "/admin/diagnostics*",
-    middlewares: [reflectOriginCors as any],
-  },
   {
     matcher: "/admin*",
     middlewares: [setSecretApiKeyContext],
@@ -179,7 +185,7 @@ export default defineMiddlewares([
   ...cloudRoutesMiddlewares,
   {
     matcher: "*",
-    middlewares: [verboseErrorHandler as any],
+    middlewares: [errorHandler as any],
     isErrorHandler: true,
   },
 ])
