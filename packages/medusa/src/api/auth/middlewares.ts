@@ -24,6 +24,11 @@ export const authRoutesMiddlewares: MiddlewareRoute[] = [
     middlewares: [authenticate("*", "bearer", { allowUnregistered: true })],
   },
   {
+    method: ["GET"],
+    matcher: "/auth/:actor_type/:auth_provider/callback",
+    middlewares: [validateScopeProviderAssociation()],
+  },
+  {
     method: ["POST"],
     matcher: "/auth/:actor_type/:auth_provider/callback",
     middlewares: [validateScopeProviderAssociation()],

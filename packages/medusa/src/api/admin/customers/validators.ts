@@ -70,6 +70,15 @@ export const UpdateCustomer = z.object({
 })
 export const AdminUpdateCustomer = WithAdditionalData(UpdateCustomer)
 
+export const AdminSearchCustomers = z.object({
+  q: z.string().trim().min(1).max(255),
+})
+
+export const AdminUpdateCustomerPreferences = z.object({
+  id: z.string().min(1),
+  preferences: z.record(z.unknown()).optional().default({}),
+})
+
 export const CreateCustomerAddress = z.object({
   address_name: z.string().nullish(),
   is_default_shipping: z.boolean().optional(),
@@ -112,6 +121,10 @@ export type AdminCustomerParamsType = z.infer<typeof AdminCustomerParams>
 export type AdminCustomersParamsType = z.infer<typeof AdminCustomersParams>
 export type AdminCreateCustomerType = z.infer<typeof CreateCustomer>
 export type AdminUpdateCustomerType = z.infer<typeof UpdateCustomer>
+export type AdminSearchCustomersType = z.infer<typeof AdminSearchCustomers>
+export type AdminUpdateCustomerPreferencesType = z.infer<
+  typeof AdminUpdateCustomerPreferences
+>
 export type AdminCustomerAddressParamsType = z.infer<
   typeof AdminCustomerAddressParams
 >

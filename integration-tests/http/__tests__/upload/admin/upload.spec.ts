@@ -56,6 +56,44 @@ medusaIntegrationTestRunner({
           ])
         )
       })
+
+      it("rejects files that exceed the upload size limit", async () => {
+        const { form, meta } = getUploadReq([
+          {
+            name: "oversized.jpeg",
+            content: "a".repeat(5 * 1024 * 1024 + 1),
+          },
+        ])
+
+        const error = await api
+          .post("/admin/uploads", form, meta)
+          .catch((e) => e)
+
+        expect(error.response.status).toEqual(413)
+        expect(error.response.data).toEqual({
+          type: "error",
+          message: "Uploaded file is too large",
+        })
+      })
+
+      it("rejects requests that exceed the upload file count limit", async () => {
+        const { form, meta } = getUploadReq(
+          Array.from({ length: 11 }, (_, index) => ({
+            name: `file-${index}.jpeg`,
+            content: `content-${index}`,
+          }))
+        )
+
+        const error = await api
+          .post("/admin/uploads", form, meta)
+          .catch((e) => e)
+
+        expect(error.response.status).toEqual(400)
+        expect(error.response.data).toEqual({
+          type: "error",
+          message: "Too many files uploaded",
+        })
+      })
     })
 
     describe("GET /admin/uploads/:id", () => {

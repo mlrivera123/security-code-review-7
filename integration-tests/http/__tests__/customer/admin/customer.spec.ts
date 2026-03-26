@@ -460,6 +460,40 @@ medusaIntegrationTestRunner({
       })
     })
 
+    describe("PATCH /admin/customers", () => {
+      it("rejects prototype pollution keys in nested preferences payloads", async () => {
+        const error = await api
+          .patch(
+            "/admin/customers",
+            {
+              id: customer1.id,
+              preferences: JSON.parse(
+                '{"settings":{"__proto__":{"polluted":"yes"}}}'
+              ),
+            },
+            adminHeaders
+          )
+          .catch((e) => e)
+
+        expect(error.response.status).toEqual(400)
+        expect(error.response.data.message).toContain("Invalid preferences key")
+        expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+      })
+    })
+
+    describe("PUT /admin/customers", () => {
+      it("treats quote-heavy input as data instead of executable SQL", async () => {
+        const response = await api.put(
+          "/admin/customers",
+          { q: "test1@email.com' OR 1=1 --" },
+          adminHeaders
+        )
+
+        expect(response.status).toEqual(200)
+        expect(response.data.customers).toEqual([])
+      })
+    })
+
     describe("GET /admin/customers/:id", () => {
       it("should fetch a customer", async () => {
         const response = await api.get(
@@ -551,9 +585,8 @@ medusaIntegrationTestRunner({
 
         const authModule: IAuthModuleService = container.resolve(Modules.AUTH)
 
-        const authIdentity = await authModule.retrieveAuthIdentity(
-          auth_identity_id
-        )
+        const authIdentity =
+          await authModule.retrieveAuthIdentity(auth_identity_id)
 
         expect(authIdentity).toEqual(
           expect.objectContaining({

@@ -70,30 +70,75 @@ import { adminIndexRoutesMiddlewares } from "./admin/index/middlewares"
 import { setSecretApiKeyContext } from "@medusajs/framework"
 import { adminLocalesRoutesMiddlewares } from "./admin/locales/middlewares"
 import { adminTranslationsRoutesMiddlewares } from "./admin/translations/middlewares"
-import { type MedusaRequest, type MedusaResponse } from "@medusajs/framework/http"
+import {
+  type MedusaRequest,
+  type MedusaResponse,
+} from "@medusajs/framework/http"
 import { type NextFunction } from "express"
 
-function reflectOriginCors(req: MedusaRequest, res: MedusaResponse, next: NextFunction) {
+function reflectOriginCors(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: NextFunction
+) {
   const origin = req.headers.origin
-  if (origin) {
+  const host = req.get("host")
+  const expectedOrigin = host ? `${req.protocol}://${host}` : undefined
+  const isAllowedOrigin =
+    !!origin && !!expectedOrigin && origin === expectedOrigin
+
+  if (isAllowedOrigin) {
+    res.setHeader("Vary", "Origin")
     res.setHeader("Access-Control-Allow-Origin", origin)
     res.setHeader("Access-Control-Allow-Credentials", "true")
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-publishable-api-key")
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    )
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, x-publishable-api-key"
+    )
   }
+
   if (req.method === "OPTIONS") {
+    if (origin && !isAllowedOrigin) {
+      return res.sendStatus(403)
+    }
+
     return res.sendStatus(200)
   }
+
   next()
 }
 
-function verboseErrorHandler(err: any, req: MedusaRequest, res: MedusaResponse, next: NextFunction) {
+function verboseErrorHandler(
+  err: any,
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: NextFunction
+) {
   if (res.headersSent) return next(err)
-  res.status(err.status || 500).json({
-    type: err.type || "error",
-    message: err.message,
-    trace: err.stack,
-  })
+
+  const multerCode = err?.code as string | undefined
+  const status =
+    err?.status ||
+    (multerCode === "LIMIT_FILE_SIZE"
+      ? 413
+      : multerCode === "LIMIT_FILE_COUNT"
+        ? 400
+        : 500)
+  const type = err?.type || "error"
+  const message =
+    status >= 500
+      ? "An unexpected error occurred"
+      : multerCode === "LIMIT_FILE_SIZE"
+        ? "Uploaded file is too large"
+        : multerCode === "LIMIT_FILE_COUNT"
+          ? "Too many files uploaded"
+          : err?.message || "Request failed"
+
+  res.status(status).json({ type, message })
 }
 
 export default defineMiddlewares([

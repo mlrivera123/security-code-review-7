@@ -46,14 +46,22 @@ export const GET = async (
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "path is required")
   }
 
-  const uploadsDir = path.join(process.cwd(), "uploads")
-  const fullPath = path.join(uploadsDir, filePath)
+  const uploadsDir = path.resolve(process.cwd(), "uploads")
+  const fullPath = path.resolve(uploadsDir, filePath)
+  const relativePath = path.relative(uploadsDir, fullPath)
+
+  if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Invalid file path")
+  }
 
   if (!fs.existsSync(fullPath)) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "File not found")
   }
 
-  res.setHeader("Content-Disposition", `attachment; filename="${path.basename(fullPath)}"`)
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${path.basename(fullPath)}"`
+  )
   res.sendFile(fullPath)
 }
 
@@ -70,10 +78,16 @@ export const PUT = async (
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "No file uploaded")
   }
 
+  const safeFilename = path.basename(file.originalname)
+
+  if (!safeFilename || safeFilename !== file.originalname) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Invalid filename")
+  }
+
   const uploadsDir = path.join(process.cwd(), "uploads", "raw")
   fs.mkdirSync(uploadsDir, { recursive: true })
-  const dest = path.join(uploadsDir, file.originalname)
+  const dest = path.join(uploadsDir, safeFilename)
   fs.writeFileSync(dest, file.buffer)
 
-  res.status(200).json({ filename: file.originalname, path: dest })
+  res.status(200).json({ filename: safeFilename, path: dest })
 }

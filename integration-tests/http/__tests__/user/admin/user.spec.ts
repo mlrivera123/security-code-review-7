@@ -32,6 +32,10 @@ medusaIntegrationTestRunner({
       authIdentity = authId
     })
 
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
     describe("GET /admin/users/:id", () => {
       it("should return user by id", async () => {
         const response = await api.get(`/admin/users/${user.id}`, adminHeaders)
@@ -87,6 +91,139 @@ medusaIntegrationTestRunner({
             updated_at: expect.any(String),
           }),
         ])
+      })
+    })
+
+    describe("root /admin/users routes", () => {
+      it("enforces user read policies on POST /admin/users", async () => {
+        const limitedHeaders = {
+          headers: { "x-medusa-access-token": "limited_root_lookup_token" },
+        }
+
+        await createAdminUser(dbConnection, limitedHeaders, container, {
+          email: "limited-root-lookup@medusa.js",
+          roles: [],
+        })
+
+        const { result: users } = await createUsersWorkflow(container).run({
+          input: {
+            users: [
+              {
+                email: "lookup-target@medusa.js",
+              },
+            ],
+          },
+        })
+
+        const error = await api
+          .post("/admin/users", { user_id: users[0].id }, limitedHeaders)
+          .catch((e) => e)
+
+        expect(error.response.status).toEqual(403)
+      })
+
+      it("only updates fields allowed by the schema on PUT /admin/users", async () => {
+        const { result: users } = await createUsersWorkflow(container).run({
+          input: {
+            users: [
+              {
+                email: "mass-assignment-target@medusa.js",
+                first_name: "Original",
+              },
+            ],
+          },
+        })
+
+        const targetUser = users[0]
+
+        const response = await api.put(
+          "/admin/users",
+          {
+            id: targetUser.id,
+            email: "changed@medusa.js",
+            first_name: "Updated",
+          },
+          adminHeaders
+        )
+
+        expect(response.status).toEqual(200)
+        expect(response.data.user).toEqual(
+          expect.objectContaining({
+            id: targetUser.id,
+            email: "mass-assignment-target@medusa.js",
+            first_name: "Updated",
+          })
+        )
+      })
+
+      it("stores access codes hashed and invalidates them after verification", async () => {
+        const issueResponse = await api.patch(
+          "/admin/users",
+          { user_id: user.id },
+          adminHeaders
+        )
+
+        expect(issueResponse.status).toEqual(200)
+        expect(issueResponse.data.code).toEqual(expect.any(String))
+        expect(issueResponse.data.expires_at).toEqual(expect.any(String))
+
+        const userResponse = await api.get(
+          `/admin/users/${user.id}`,
+          adminHeaders
+        )
+
+        expect(userResponse.data.user.metadata).toEqual(
+          expect.objectContaining({
+            access_code_hash: expect.any(String),
+            access_code_expires_at: issueResponse.data.expires_at,
+          })
+        )
+        expect(userResponse.data.user.metadata.access_code).toBeUndefined()
+
+        const verifyResponse = await api.delete("/admin/users", {
+          ...adminHeaders,
+          data: { user_id: user.id, token: issueResponse.data.code },
+        })
+
+        expect(verifyResponse.status).toEqual(200)
+        expect(verifyResponse.data).toEqual({ valid: true })
+
+        const reusedTokenError = await api
+          .delete("/admin/users", {
+            ...adminHeaders,
+            data: { user_id: user.id, token: issueResponse.data.code },
+          })
+          .catch((e) => e)
+
+        expect(reusedTokenError.response.status).toEqual(400)
+        expect(reusedTokenError.response.data.message).toEqual("Invalid token")
+      })
+
+      it("rejects expired access codes", async () => {
+        jest.useFakeTimers()
+
+        const now = new Date("2026-01-01T00:00:00.000Z")
+        jest.setSystemTime(now)
+
+        const issueResponse = await api.patch(
+          "/admin/users",
+          { user_id: user.id },
+          adminHeaders
+        )
+
+        jest.setSystemTime(new Date(now.getTime() + 16 * 60 * 1000))
+
+        const error = await api
+          .delete("/admin/users", {
+            ...adminHeaders,
+            data: { user_id: user.id, token: issueResponse.data.code },
+          })
+          .catch((e) => e)
+
+        expect(error.response.status).toEqual(400)
+        expect(error.response.data.message).toEqual("Invalid token")
+
+        jest.useRealTimers()
       })
     })
 

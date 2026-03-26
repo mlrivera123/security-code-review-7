@@ -562,6 +562,23 @@ medusaIntegrationTestRunner({
           'Invalid column name(s) "Product field"'
         )
       })
+
+      it("rejects import files that exceed the upload size limit", async () => {
+        const { form, meta } = getUploadReq({
+          name: "oversized.csv",
+          content: "a".repeat(5 * 1024 * 1024 + 1),
+        })
+
+        const error = await api
+          .post("/admin/products/import", form, meta)
+          .catch((e) => e)
+
+        expect(error.response.status).toEqual(413)
+        expect(error.response.data).toEqual({
+          type: "error",
+          message: "Uploaded file is too large",
+        })
+      })
     })
   },
 })

@@ -8,11 +8,15 @@ import * as QueryConfig from "./query-config"
 import { Entities } from "./query-config"
 import {
   AdminAssignUserRoles,
+  AdminGenerateUserAccessCode,
   AdminGetUserParams,
   AdminGetUserRolesParams,
   AdminGetUsersParams,
+  AdminLookupUser,
   AdminRemoveUserRoles,
   AdminUpdateUser,
+  AdminUpdateUserById,
+  AdminVerifyUserAccessCode,
 } from "./validators"
 
 export const adminUserRoutesMiddlewares: MiddlewareRoute[] = [
@@ -25,6 +29,50 @@ export const adminUserRoutesMiddlewares: MiddlewareRoute[] = [
         QueryConfig.listTransformQueryConfig
       ),
     ],
+    policies: [
+      {
+        resource: Entities.user,
+        operation: PolicyOperation.read,
+      },
+    ],
+  },
+  {
+    method: ["POST"],
+    matcher: "/admin/users",
+    middlewares: [validateAndTransformBody(AdminLookupUser)],
+    policies: [
+      {
+        resource: Entities.user,
+        operation: PolicyOperation.read,
+      },
+    ],
+  },
+  {
+    method: ["PUT"],
+    matcher: "/admin/users",
+    middlewares: [validateAndTransformBody(AdminUpdateUserById)],
+    policies: [
+      {
+        resource: Entities.user,
+        operation: PolicyOperation.update,
+      },
+    ],
+  },
+  {
+    method: ["PATCH"],
+    matcher: "/admin/users",
+    middlewares: [validateAndTransformBody(AdminGenerateUserAccessCode)],
+    policies: [
+      {
+        resource: Entities.user,
+        operation: PolicyOperation.update,
+      },
+    ],
+  },
+  {
+    method: ["DELETE"],
+    matcher: "/admin/users",
+    middlewares: [validateAndTransformBody(AdminVerifyUserAccessCode)],
     policies: [
       {
         resource: Entities.user,

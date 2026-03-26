@@ -52,11 +52,15 @@ export const validateToken = () => {
       return next(errorObject)
     }
 
-    const authModule = req.scope.resolve<IAuthModuleService>(Modules.AUTH)
-
     if (!token?.entity_id) {
       return next(errorObject)
     }
+
+    if (token.provider !== auth_provider) {
+      return next(errorObject)
+    }
+
+    const authModule = req.scope.resolve<IAuthModuleService>(Modules.AUTH)
 
     const [providerIdentity] = await authModule.listProviderIdentities(
       {

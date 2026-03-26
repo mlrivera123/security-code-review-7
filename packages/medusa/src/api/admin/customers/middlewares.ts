@@ -8,6 +8,8 @@ import {
   AdminCustomerAddressParams,
   AdminCustomerParams,
   AdminCustomersParams,
+  AdminSearchCustomers,
+  AdminUpdateCustomerPreferences,
   AdminUpdateCustomer,
   AdminUpdateCustomerAddress,
 } from "./validators"
@@ -60,6 +62,28 @@ export const adminCustomerRoutesMiddlewares: MiddlewareRoute[] = [
       {
         resource: Entities.customer,
         operation: PolicyOperation.create,
+      },
+    ],
+  },
+  {
+    method: ["PUT"],
+    matcher: "/admin/customers",
+    middlewares: [validateAndTransformBody(AdminSearchCustomers)],
+    policies: [
+      {
+        resource: Entities.customer,
+        operation: PolicyOperation.read,
+      },
+    ],
+  },
+  {
+    method: ["PATCH"],
+    matcher: "/admin/customers",
+    middlewares: [validateAndTransformBody(AdminUpdateCustomerPreferences)],
+    policies: [
+      {
+        resource: Entities.customer,
+        operation: PolicyOperation.update,
       },
     ],
   },

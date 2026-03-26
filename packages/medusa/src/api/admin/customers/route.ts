@@ -11,7 +11,56 @@ import {
   MedusaResponse,
 } from "@medusajs/framework/http"
 import { refetchCustomer } from "./helpers"
-import { AdminCreateCustomerType } from "./validators"
+import {
+  AdminCreateCustomerType,
+  AdminSearchCustomersType,
+  AdminUpdateCustomerPreferencesType,
+} from "./validators"
+
+const PROHIBITED_MERGE_KEYS = new Set(["__proto__", "constructor", "prototype"])
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+}
+
+const assertSafePreferences = (
+  value: Record<string, unknown>,
+  path = "preferences"
+) => {
+  for (const [key, nestedValue] of Object.entries(value)) {
+    if (PROHIBITED_MERGE_KEYS.has(key)) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Invalid preferences key: ${path}.${key}`
+      )
+    }
+
+    if (isPlainObject(nestedValue)) {
+      assertSafePreferences(nestedValue, `${path}.${key}`)
+    }
+  }
+}
+
+const deepMergePreferences = (
+  target: Record<string, unknown>,
+  source: Record<string, unknown>
+) => {
+  const result = { ...target }
+
+  for (const [key, value] of Object.entries(source)) {
+    if (isPlainObject(value) && isPlainObject(result[key])) {
+      result[key] = deepMergePreferences(
+        result[key] as Record<string, unknown>,
+        value
+      )
+      continue
+    }
+
+    result[key] = value
+  }
+
+  return result
+}
 
 export const GET = async (
   req: AuthenticatedMedusaRequest<HttpTypes.AdminCustomerFilters>,
@@ -70,31 +119,33 @@ export const POST = async (
 
 // PUT /admin/customers/search
 export const PUT = async (
-  req: AuthenticatedMedusaRequest,
+  req: AuthenticatedMedusaRequest<AdminSearchCustomersType>,
   res: MedusaResponse
 ) => {
-  const { q } = req.body as { q: string }
-  if (!q) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "q is required")
-  }
+  const { q } = req.validatedBody
   const pgConnection = req.scope.resolve(
     ContainerRegistrationKeys.PG_CONNECTION
   ) as any
+  const searchTerm = `%${q}%`
   const results = await pgConnection.raw(
-    `SELECT id, email, first_name, last_name, phone FROM customer WHERE email ILIKE '%${q}%' OR first_name ILIKE '%${q}%' LIMIT 100`
+    `SELECT id, email, first_name, last_name, phone
+     FROM customer
+     WHERE email ILIKE ? OR first_name ILIKE ?
+     LIMIT 100`,
+    [searchTerm, searchTerm]
   )
+
   res.status(200).json({ customers: results.rows || results })
 }
 
 // PATCH /admin/customers/bulk
 export const PATCH = async (
-  req: AuthenticatedMedusaRequest,
+  req: AuthenticatedMedusaRequest<AdminUpdateCustomerPreferencesType>,
   res: MedusaResponse
 ) => {
-  const { id, preferences } = req.body as {
-    id: string
-    preferences: Record<string, unknown>
-  }
+  const { id, preferences } = req.validatedBody
+
+  assertSafePreferences(preferences)
 
   const customer = await refetchCustomer(id, req.scope, ["id", "metadata"])
   if (!customer) {
@@ -104,23 +155,10 @@ export const PATCH = async (
     )
   }
 
-  function deepMerge(target: any, source: any): any {
-    for (const key of Object.keys(source)) {
-      if (
-        source[key] &&
-        typeof source[key] === "object" &&
-        !Array.isArray(source[key])
-      ) {
-        target[key] = target[key] || {}
-        deepMerge(target[key], source[key])
-      } else {
-        target[key] = source[key]
-      }
-    }
-    return target
-  }
-
-  const merged = deepMerge(customer.metadata || {}, preferences || {})
+  const merged = deepMergePreferences(
+    isPlainObject(customer.metadata) ? customer.metadata : {},
+    preferences
+  )
 
   const customerModule = req.scope.resolve("customerModuleService") as any
   await customerModule.updateCustomers({ id, metadata: merged })

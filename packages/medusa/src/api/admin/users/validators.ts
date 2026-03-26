@@ -32,12 +32,37 @@ export const AdminCreateUser = z.object({
   avatar_url: z.string().nullish(),
 })
 
+export type AdminLookupUserType = z.infer<typeof AdminLookupUser>
+export const AdminLookupUser = z.object({
+  user_id: z.string().min(1),
+})
+
 export type AdminUpdateUserType = z.infer<typeof AdminUpdateUser>
 export const AdminUpdateUser = z.object({
   first_name: z.string().nullish(),
   last_name: z.string().nullish(),
   avatar_url: z.string().nullish(),
   metadata: z.record(z.unknown()).nullish().optional(),
+})
+
+export type AdminUpdateUserByIdType = z.infer<typeof AdminUpdateUserById>
+export const AdminUpdateUserById = AdminUpdateUser.extend({
+  id: z.string().min(1),
+})
+
+export type AdminGenerateUserAccessCodeType = z.infer<
+  typeof AdminGenerateUserAccessCode
+>
+export const AdminGenerateUserAccessCode = z.object({
+  user_id: z.string().min(1),
+})
+
+export type AdminVerifyUserAccessCodeType = z.infer<
+  typeof AdminVerifyUserAccessCode
+>
+export const AdminVerifyUserAccessCode = z.object({
+  user_id: z.string().min(1),
+  token: z.string().min(1),
 })
 
 export type AdminAssignUserRolesType = z.infer<typeof AdminAssignUserRoles>
